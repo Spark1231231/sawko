@@ -1,0 +1,118 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: var(--font-serif), "Source Serif 4", Georgia, serif;
+  --font-mono: var(--font-ibm), "IBM Plex Mono", ui-monospace, monospace;
+
+  --color-bench: #1e2420;
+  --color-sheet: #efece1;
+  --color-sheet-deep: #d9d4c4;
+  --color-ink: #1f2622;
+  --color-mute: #b3beb6;
+  --color-rule: #8a816c;
+  --color-hot: #b44435;
+  --color-paper: #efece1;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+html,
+body {
+  background: var(--color-bench);
+  color: var(--color-sheet);
+}
+
+body {
+  font-family: var(--font-mono);
+  min-height: 100dvh;
+}
+
+::selection {
+  background: color-mix(in oklab, var(--color-hot) 40%, white);
+  color: var(--color-ink);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-hot);
+  outline-offset: 3px;
+}
+
+button,
+a {
+  cursor: pointer;
+}
+
+.sheet {
+  background-color: var(--color-bench);
+  background-image:
+    radial-gradient(1000px 480px at 50% -8%, rgba(239, 236, 225, 0.11), transparent 60%),
+    linear-gradient(180deg, #252c27 0%, #1d231f 100%);
+  background-attachment: fixed, scroll;
+}
+
+.sheet-frame {
+  color: var(--color-ink);
+  background-color: var(--color-paper);
+  background-image:
+    repeating-linear-gradient(
+      to bottom,
+      transparent 0 27px,
+      color-mix(in oklab, var(--color-rule) 28%, transparent) 28px
+    );
+  border: 1px solid var(--color-ink);
+  box-shadow:
+    0 0 0 6px var(--color-bench),
+    0 0 0 7px color-mix(in oklab, var(--color-sheet) 78%, white),
+    0 18px 36px rgba(0, 0, 0, 0.38);
+}
+
+.sheet-frame .text-mute,
+.sheet-frame .fill-mute {
+  color: #5c675f;
+  fill: #5c675f;
+}
+
+.rule-input {
+  border: 0;
+  border-bottom: 1px solid var(--color-rule);
+  border-radius: 0;
+  background: transparent;
+}
+
+.rule-input:focus {
+  border-bottom-color: var(--color-hot);
+  outline: none;
+}
+
+.part-hatch {
+  fill: url(#part-hatch);
+}
+
+.machine-stage {
+  display: block;
+  width: calc(min(56dvh, 23.5rem) * 920 / 540);
+  max-height: min(56dvh, 23.5rem);
+  margin-inline: auto;
+}
+
+@media (min-width: 48rem) {
+  .machine-stage {
+    width: min(100%, calc(min(56dvh, 23.5rem) * 920 / 540));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

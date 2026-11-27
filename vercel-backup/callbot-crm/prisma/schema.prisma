@@ -1,0 +1,447 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum ContactStatus {
+  NEW
+  QUEUED
+  CALLING
+  NO_ANSWER
+  VOICEMAIL
+  CONNECTED
+  CALLBACK
+  INTERESTED
+  NOT_INTERESTED
+  CONVERTED
+  DNC
+  FAILED
+}
+
+enum CampaignStatus {
+  DRAFT
+  RUNNING
+  PAUSED
+  STOPPED
+  COMPLETED
+}
+
+enum CampaignMemberStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+  SKIPPED
+  FAILED
+}
+
+enum CallDirection {
+  OUTBOUND
+  INBOUND
+}
+
+enum CallStatus {
+  QUEUED
+  RINGING
+  IN_PROGRESS
+  COMPLETED
+  NO_ANSWER
+  BUSY
+  FAILED
+  VOICEMAIL
+  CANCELED
+}
+
+enum CallResultKind {
+  PENDING
+  SUCCESS
+  FAILURE
+}
+
+enum DealStage {
+  LEAD
+  QUALIFIED
+  PROPOSAL
+  NEGOTIATION
+  WON
+  LOST
+}
+
+enum TaskStatus {
+  OPEN
+  DONE
+  CANCELED
+}
+
+enum ActivityType {
+  CALL
+  NOTE
+  TASK
+  STATUS_CHANGE
+  CAMPAIGN
+  SYSTEM
+}
+
+enum VoiceProviderKind {
+  STUB
+  TWILIO
+  ZADARMA_REALTIME
+}
+
+enum UserRole {
+  ADMIN
+  AGENT
+}
+
+enum HarvestStatus {
+  IDLE
+  RUNNING
+  PAUSED
+  STOPPED
+  COMPLETED
+}
+
+enum HarvestSiteStatus {
+  QUEUED
+  SCANNING
+  ADDED
+  SKIPPED_SLOW
+  SKIPPED_MODERN
+  SKIPPED_NO_PHONE
+  DUPLICATE
+  FAILED
+}
+
+model User {
+  id                 String   @id @default(cuid())
+  email              String   @unique
+  name               String
+  passwordHash       String
+  role               UserRole @default(ADMIN)
+  mustChangePassword Boolean  @default(false)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  ownedContacts Contact[] @relation("ContactOwner")
+  notes         Note[]
+  tasks         Task[]
+  calls         Call[]    @relation("CallAgent")
+  activities    Activity[]
+
+  @@index([email])
+}
+
+model Company {
+  id        String    @id @default(cuid())
+  name      String
+  website   String?
+  industry  String?
+  phone     String?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  contacts  Contact[]
+  deals     Deal[]
+
+  @@index([name])
+}
+
+model Contact {
+  id             String        @id @default(cuid())
+  firstName      String
+  lastName       String
+  phone          String        @unique
+  email          String?
+  title          String?
+  city           String?
+  status         ContactStatus @default(NEW)
+  source         String?
+  timezone       String        @default("Europe/Bratislava")
+  doNotCall      Boolean       @default(false)
+  nextFollowUpAt DateTime?
+  lastCalledAt   DateTime?
+  companyId      String?
+  ownerId          String?
+  websiteUrl       String?
+  marketingConsent Boolean       @default(false)
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  company  Company?  @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  owner    User?     @relation("ContactOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  notes    Note[]
+  tasks    Task[]
+  calls    Call[]
+  deals    Deal[]
+  tags     ContactTag[]
+  members  CampaignMember[]
+  activities Activity[]
+
+  @@index([status])
+  @@index([nextFollowUpAt])
+  @@index([companyId])
+  @@index([ownerId])
+  @@index([lastCalledAt])
+  @@index([websiteUrl])
+}
+
+model Tag {
+  id       String       @id @default(cuid())
+  name     String       @unique
+  color    String       @default("#2563EB")
+  contacts ContactTag[]
+}
+
+model ContactTag {
+  contactId String
+  tagId     String
+  contact   Contact @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  tag       Tag     @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([contactId, tagId])
+  @@index([tagId])
+}
+
+model Deal {
+  id              String    @id @default(cuid())
+  title           String
+  value           Decimal   @default(0) @db.Decimal(12, 2)
+  stage           DealStage @default(LEAD)
+  expectedCloseAt DateTime?
+  contactId       String?
+  companyId       String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  contact Contact? @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  company Company? @relation(fields: [companyId], references: [id], onDelete: SetNull)
+
+  @@index([stage])
+  @@index([contactId])
+  @@index([companyId])
+}
+
+model Campaign {
+  id                   String         @id @default(cuid())
+  name                 String
+  description          String?
+  status               CampaignStatus @default(DRAFT)
+  scriptPrompt         String         @default("Si predajný hlasový asistent CallBot. Buď stručný, zdvorilý a zisti záujem.")
+  maxConcurrent        Int            @default(1)
+  delayBetweenCallsMs  Int            @default(4000)
+  retryAttempts        Int            @default(2)
+  workingHoursStart    String         @default("09:00")
+  workingHoursEnd      String         @default("17:00")
+  timezone             String         @default("Europe/Bratislava")
+  workingDays          String         @default("1,2,3,4,5")
+  startedAt            DateTime?
+  pausedAt             DateTime?
+  stoppedAt            DateTime?
+  completedAt          DateTime?
+  createdAt            DateTime       @default(now())
+  updatedAt            DateTime       @updatedAt
+
+  members CampaignMember[]
+  calls   Call[]
+
+  @@index([status])
+}
+
+model CampaignMember {
+  id            String               @id @default(cuid())
+  campaignId    String
+  contactId     String
+  queuePosition Int
+  status        CampaignMemberStatus @default(PENDING)
+  attempts      Int                  @default(0)
+  lastAttemptAt DateTime?
+  createdAt     DateTime             @default(now())
+  updatedAt     DateTime             @updatedAt
+
+  campaign Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  contact  Contact  @relation(fields: [contactId], references: [id], onDelete: Cascade)
+
+  @@unique([campaignId, contactId])
+  @@index([campaignId, status, queuePosition])
+  @@index([contactId])
+}
+
+model Call {
+  id              String        @id @default(cuid())
+  contactId       String
+  campaignId      String?
+  agentId         String?
+  direction       CallDirection @default(OUTBOUND)
+  status          CallStatus    @default(QUEUED)
+  outcome         String?
+  durationSec     Int           @default(0)
+  startedAt       DateTime      @default(now())
+  endedAt         DateTime?
+  provider        VoiceProviderKind @default(STUB)
+  providerCallSid String?
+  transcript      String?
+  recordingUrl    String?
+  recordingSid    String?
+  summary         String?
+  agentInstructions String?
+  realtimeSessionId String?
+  debrief           Json?
+  resultKind      CallResultKind @default(PENDING)
+  capturedEmail   String?
+  debriefedAt     DateTime?
+  resultOverridden Boolean      @default(false)
+  conversationTurns Int         @default(0)
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  contact  Contact   @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  campaign Campaign? @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+  agent    User?     @relation("CallAgent", fields: [agentId], references: [id], onDelete: SetNull)
+
+  @@index([contactId, startedAt])
+  @@index([campaignId])
+  @@index([status])
+  @@index([startedAt])
+  @@index([resultKind])
+}
+
+model Note {
+  id        String   @id @default(cuid())
+  contactId String
+  authorId  String?
+  body      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  contact Contact @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  author  User?   @relation(fields: [authorId], references: [id], onDelete: SetNull)
+
+  @@index([contactId, createdAt])
+}
+
+model Task {
+  id          String     @id @default(cuid())
+  title       String
+  description String?
+  dueAt       DateTime?
+  status      TaskStatus @default(OPEN)
+  completedAt DateTime?
+  contactId   String?
+  ownerId     String?
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  contact Contact? @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  owner   User?    @relation(fields: [ownerId], references: [id], onDelete: SetNull)
+
+  @@index([dueAt, status])
+  @@index([contactId])
+  @@index([ownerId])
+}
+
+model Activity {
+  id        String       @id @default(cuid())
+  type      ActivityType
+  message   String
+  payload   Json?
+  contactId String?
+  userId    String?
+  createdAt DateTime     @default(now())
+
+  contact Contact? @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  user    User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([contactId, createdAt])
+  @@index([createdAt])
+}
+
+model AppSettings {
+  id                  String            @id @default("default")
+  voiceProvider       VoiceProviderKind @default(STUB)
+  twilioAccountSid    String?
+  twilioAuthToken     String?
+  twilioFromNumber    String?
+  openaiApiKey        String?
+  openaiRealtimeModel String            @default("gpt-4o-mini")
+  openaiRealtimeVoice String            @default("marin")
+  zadarmaApiKey       String?
+  zadarmaApiSecret    String?
+  zadarmaSipNumber    String?
+  zadarmaSipPassword  String?
+  bridgeServerUrl     String?
+  companyName         String            @default("CallBot")
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
+}
+
+model CallPlaybook {
+  id                   String   @id @default("default")
+  agentName            String   @default("")
+  companyAbout         String   @default("")
+  offer                String   @default("")
+  benefits             String   @default("")
+  openingLine          String   @default("")
+  qualifyingQuestions  String   @default("")
+  callToAction         String   @default("")
+  objections           Json     @default("[]")
+  neverDo              String   @default("")
+  tone                 String   @default("Zdvorilý, stručný, hovoríš po slovensky. Počúvaš, neskáčeš do reči.")
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+}
+
+model HarvestJob {
+  id                 String         @id @default("default")
+  status             HarvestStatus  @default(IDLE)
+  queries            String[]
+  queryIndex         Int            @default(0)
+  maxLoadMs          Int            @default(2000)
+  minScore           Int            @default(10)
+  delayMs            Int            @default(3500)
+  targetNewContacts  Int            @default(400)
+  attachToCampaign   Boolean        @default(true)
+  scanned            Int            @default(0)
+  skippedSlow        Int            @default(0)
+  skippedModern      Int            @default(0)
+  skippedNoPhone     Int            @default(0)
+  duplicates         Int            @default(0)
+  added              Int            @default(0)
+  failed             Int            @default(0)
+  lastError          String?
+  startedAt          DateTime?
+  pausedAt           DateTime?
+  stoppedAt          DateTime?
+  lastRunAt          DateTime?
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+  sources               String[]       @default(["zoznam", "azet"])
+  legalAcknowledgedAt   DateTime?
+  sites                 HarvestedSite[]
+
+  @@index([status])
+}
+
+model HarvestedSite {
+  id            String             @id @default(cuid())
+  jobId         String
+  url           String
+  canonicalUrl  String             @unique
+  domain        String
+  title         String?
+  loadMs        Int?
+  score         Int?
+  reasons       String[]
+  phones        String[]
+  status        HarvestSiteStatus  @default(QUEUED)
+  contactId     String?
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+
+  job HarvestJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@index([jobId, status])
+  @@index([domain])
+  @@index([createdAt])
+}
